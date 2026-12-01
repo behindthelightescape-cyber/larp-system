@@ -23,7 +23,7 @@
 
 import { parseWhen, fmtDT, fmtDate, fmtTime } from './team.ts'
 import { type CarInfo, carFromCells } from './faq.ts'
-import { busAppReady, busAppCheck, getSettings, findAppGroup, getAppGroup, foodDrinkLines, renderNotice, noticeMessage, NOTICE_LABEL, type NoticeKind } from './busapp.ts'
+import { busAppReady, busAppCheck, getSettings, findAppGroup, getAppGroup, foodDrinkLines, latestGroupOfScript, renderNotice, noticeMessage, NOTICE_LABEL, type NoticeKind } from './busapp.ts'
 
 const env = (k: string) => Deno.env.get(k) || ''
 const SUPABASE_URL = env('SUPABASE_URL')
@@ -770,10 +770,13 @@ export async function carInfoForGroup(groupId: string, withApp = false): Promise
 async function appFoodDrink(g: any): Promise<{ title: string; food: string; drink: string } | null> {
   // deno-lint-ignore no-explicit-any
   let hit: any = g.app_group_id ? await getAppGroup(g.app_group_id) : null
+  const q = appQuery(g)
+  if (!hit && q) hit = (await findAppGroup({ script: q.script, date: q.date, time: q.time || undefined })).hit
+  // 對不到這團（App 還沒成團、時間對不上…）→ 參考同一本最近一團的設定
   if (!hit) {
-    const q = appQuery(g)
-    if (!q) return null
-    hit = (await findAppGroup({ script: q.script, date: q.date, time: q.time || undefined })).hit
+    const script = q?.script || (Array.isArray(g.sheet_row) ? String(g.sheet_row[0] || '') : '') || parseGroupName(g.group_name || '').script || ''
+    hit = await latestGroupOfScript(script)
+    if (hit) console.log('faq: 用同劇本最近一團的飲食設定', script, hit.id)
   }
   if (!hit) return null
   return { title: String(hit.title || ''), ...foodDrinkLines(hit, await getSettings()) }

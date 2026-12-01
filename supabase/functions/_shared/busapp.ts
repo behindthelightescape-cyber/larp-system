@@ -332,3 +332,16 @@ export function foodDrinkLines(g: any, st: any): { food: string; drink: string }
     drink: g.hasAlcohol === true ? tpl('eveAlcohol').trim() : '🍸 這場沒有附調酒，想喝什麼可以自備飲料喔～',
   }
 }
+
+// 同一本劇本最近的一團（群組對不到自己那團時，飲食／調酒設定參考它：能不能吃通常是劇本本身的特性）
+// deno-lint-ignore no-explicit-any
+export async function latestGroupOfScript(script: string): Promise<any | null> {
+  const s = normT(script)
+  if (!s) return null
+  const same = (await listGroups()).filter(g => {
+    const t = normT(s_(g.title))
+    return g.status !== 'cancelled' && t && (t === s || t.includes(s) || s.includes(t))
+  })
+  same.sort((a, b) => s_(b.date).localeCompare(s_(a.date)))
+  return same[0] || null
+}

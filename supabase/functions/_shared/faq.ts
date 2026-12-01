@@ -1,0 +1,85 @@
+// ── 群組基本客服：問句＋關鍵字才回 ────────────────────────────────────────────
+// 純函式，沒有用到 Deno：後台「試打一句話」也直接 import 這支，判斷結果跟燈燈一模一樣
+//
+// 兩種答案：
+// 1. 這團的資訊（人數、時長、價格、類型、換裝、日期時間）：從群組綁定的公車表那列帶出來
+// 2. 後台問答表（地址、停車、付款…）：group_settings.faq_entries，關鍵字用逗號分隔
+
+export type FaqEntry = { id: string; keywords: string; answer: string; enabled: boolean }
+
+// 這團的資訊：欄位跟公車表 A～M 一樣（沒有的就空字串）
+export type CarInfo = {
+  title: string; genre: string; people: string; cross: string; price: string; want: string
+  date: string; weekday: string; time: string; hours: string; costume: string; site: string
+}
+
+export type FaqHit = { key: string; text: string }
+
+// 問句：有問號，或有「嗎、請問、怎麼、幾、多久、多少、哪、什麼…」
+// 太長的多半是在聊天或貼文，不接
+const QUESTION = /[?？]|嗎|請問|怎麼|怎樣|如何|幾|多久|多少|哪|什麼|甚麼|是不是|有沒有|要不要/
+export const looksLikeQuestion = (t: string) => t.length <= 60 && QUESTION.test(t)
+
+const clean = (t: string) => t.replace(/\s+/g, '').toLowerCase()
+
+// 這團的資訊：每一種問法 → 要回哪一欄
+type CarIntent = { key: string; re: RegExp; answer: (c: CarInfo) => string }
+const yuan = (p: string) => /^\d+$/.test(p) ? `$${p} / 人` : p
+const hrs = (h: string) => /^\d+(\.\d+)?$/.test(h) ? `約 ${h} 小時` : h
+const CAR_INTENTS: CarIntent[] = [
+  { key: 'people', re: /幾男幾女|男女|幾個人|幾人|人數|反串|缺幾|還缺|幾位/,
+    answer: c => [
+      c.people && `👥 人數：${c.people}${c.cross ? `（${c.cross}）` : ''}`,
+      c.want && `🙋 目前誠徵：${c.want}`,
+    ].filter(Boolean).join('\n') },
+  { key: 'hours', re: /多久|多長|幾個?小時|幾點結束|幾點散|時長|玩多/,
+    answer: c => c.hours ? `⏱️ 時長：${hrs(c.hours)}` : '' },
+  { key: 'price', re: /多少錢|價格|價錢|費用|收費|票價|一個人多少|一人多少|多少\$/,
+    answer: c => c.price ? `💰 價格：${yuan(c.price)}` : '' },
+  { key: 'genre', re: /歡樂|情感|恐怖|推理|硬核|機制|陣營|類型|哪種本|什麼本|甚麼本|哭本|嚇人|會怕/,
+    answer: c => c.genre ? `🎭 類型：${c.genre}` : '' },
+  { key: 'costume', re: /換裝|服裝|穿什麼|要穿|穿搭|衣服|cos/,
+    answer: c => c.costume ? `👗 ${c.costume}` : '' },
+  { key: 'when', re: /幾點(開始|集合|到|入場|開|的場|場)|幾點[?？]*$|哪天|哪一天|星期幾|禮拜幾|什麼時候(開始|玩|開)|日期是|時間是/,
+    answer: c => c.date ? `📅 ${c.date}${c.weekday ? `（${c.weekday.replace('星期', '')}）` : ''}${c.time ? ` ${c.time}` : ''}` : '' },
+]
+
+// 這句話會用到「這團的資訊」嗎？（先判斷，再決定要不要去讀公車表，省一次讀取）
+export const wantsCarInfo = (text: string) => {
+  if (!looksLikeQuestion(text)) return false
+  const t = clean(text)
+  return CAR_INTENTS.some(i => i.re.test(t))
+}
+
+// 後台問答表：任何一個關鍵字出現就算
+const keywordsOf = (e: FaqEntry) => e.keywords.split(/[,，、\n]/).map(clean).filter(Boolean)
+const matchEntry = (t: string, e: FaqEntry) => e.enabled && e.answer.trim() && keywordsOf(e).some(k => t.includes(k))
+
+// 主判斷：回傳要回的答案（一句話最多 3 段，免得洗版）
+export function answerFaq(text: string, entries: FaqEntry[], car: CarInfo | null): FaqHit[] {
+  if (!looksLikeQuestion(text)) return []
+  const t = clean(text)
+  const hits: FaqHit[] = []
+  for (const e of entries) if (matchEntry(t, e)) hits.push({ key: `faq:${e.id}`, text: e.answer.trim() })
+  if (car) {
+    const carLines = CAR_INTENTS.filter(i => i.re.test(t)).map(i => ({ key: i.key, text: i.answer(car) })).filter(h => h.text)
+    if (carLines.length) {
+      hits.push({ key: `car:${carLines.map(h => h.key).join('+')}`, text: `🚌《${car.title}》\n` + carLines.map(h => h.text).join('\n') })
+    }
+  }
+  return hits.slice(0, 3)
+}
+
+export const parseFaqEntries = (raw: unknown): FaqEntry[] => {
+  try {
+    const v = typeof raw === 'string' ? JSON.parse(raw) : raw
+    return Array.isArray(v) ? v.filter(e => e && typeof e.keywords === 'string' && typeof e.answer === 'string')
+      .map(e => ({ id: String(e.id || ''), keywords: e.keywords, answer: e.answer, enabled: e.enabled !== false })) : []
+  } catch { return [] }
+}
+
+// 公車表一列（A～M）→ CarInfo
+export const carFromCells = (c: string[]): CarInfo => ({
+  title: c[0] || '', genre: c[1] || '', people: c[2] || '', cross: c[3] || '', price: c[4] || '', want: c[5] || '',
+  date: c[6] || '', weekday: c[7] || '', time: c[8] || '', hours: c[9] || '', costume: c[10] || '', site: c[12] || '',
+})

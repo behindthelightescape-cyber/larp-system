@@ -11,7 +11,8 @@
 
 import { handleTeamEvent, parseWhen, fmtDT } from '../_shared/team.ts'
 import { trackMembers, rosterCommand, rosterJoin } from '../_shared/busmembers.ts'
-import { handleBusEvent, sheetReady, readSheet, findCandidates, candidatesMessage, parseGroupName, describeGroup, looksLikeBus } from '../_shared/bus.ts'
+import { handleBusEvent, sheetReady, readSheet, findCandidates, candidatesMessage, parseGroupName, describeGroup, looksLikeBus, carInfoForGroup } from '../_shared/bus.ts'
+import { looksLikeQuestion, wantsCarInfo, answerFaq, parseFaqEntries } from '../_shared/faq.ts'
 
 // ── 環境變數（在 Supabase Dashboard > Edge Functions > Secrets 設定）──────
 const LINE_CHANNEL_SECRET  = Deno.env.get('LINE_CHANNEL_SECRET')!        // LINE Bot Channel Secret，用於驗證簽名
@@ -636,6 +637,24 @@ const replyOr = async (replyToken: string, messages: unknown[], fallback: string
   if (fallback) await lineReply(replyToken, [{ type: 'text', text: fallback }])
 }
 
+// ── 群組基本客服 ────────────────────────────────────────────────────────────
+// 同一個群組、同一題 3 分鐘內不重複回（好幾個人接連問同一件事時不洗版）
+const faqRecent = new Map<string, number>()
+const FAQ_COOLDOWN_MS = 3 * 60_000
+const handleFaq = async (event: Record<string, unknown>, groupId: string, text: string) => {
+  if (!looksLikeQuestion(text)) return
+  const raw = (await dbGet('group_settings?key=eq.faq_entries&select=value&limit=1'))?.[0]?.value
+  const entries = parseFaqEntries(raw)
+  const car = wantsCarInfo(text) ? await carInfoForGroup(groupId).catch(e => { console.error('faq car:', e); return null }) : null
+  const now = Date.now()
+  const hits = answerFaq(text, entries, car).filter(h => (now - (faqRecent.get(`${groupId}|${h.key}`) || 0)) > FAQ_COOLDOWN_MS)
+  if (!hits.length) return
+  hits.forEach(h => faqRecent.set(`${groupId}|${h.key}`, now))
+  await replyOr(event.replyToken as string, [{ type: 'text', text: hits.map(h => h.text).join('\n\n') }], '', 'faq')
+  await dbInsert('line_command_log', { command: '客服', line_user_id: (event.source as Record<string, unknown>)?.userId ?? null, group_id: groupId })
+  console.log('faq', groupId, hits.map(h => h.key))
+}
+
 const commandGuide = (features: Record<string, boolean>, bus: boolean) => {
   const items: string[] = []
   if (features['feature_summon']) items.push('・召喚｜叫出你的燈燈')
@@ -686,6 +705,8 @@ const handleEvents = async (events: Record<string, unknown>[]) => {
   featureKeys.forEach(k => { features[k] = true })
   features['feature_team'] = false // 揪團：預設關，後台打開才有
   featureKeys.push('feature_team')
+  features['feature_faq'] = false // 群組客服：預設關，後台打開才有
+  featureKeys.push('feature_faq')
   try {
     const featuresData = await dbGet(`group_settings?key=in.(${featureKeys.join(',')})&select=key,value`)
     if (Array.isArray(featuresData)) {
@@ -840,7 +861,13 @@ const handleEvents = async (events: Record<string, unknown>[]) => {
       })
     }
 
-    if (!isCard && !isMascot && !isTarot && !isRules && !isSect) continue
+    if (!isCard && !isMascot && !isTarot && !isRules && !isSect) {
+      // ── 群組基本客服：不用叫燈燈，有人問「幾男幾女？」「地址在哪？」就自己回 ──
+      if (features['feature_faq'] && source.type === 'group' && source.groupId) {
+        try { await handleFaq(event, String(source.groupId), text) } catch (e) { console.error('faq error:', e) }
+      }
+      continue
+    }
 
     // ── 版規指令：回傳群組規則 ─────────────────────────────────────────────
     if (isRules) {

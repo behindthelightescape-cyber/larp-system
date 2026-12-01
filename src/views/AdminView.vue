@@ -19,6 +19,7 @@ import AdminDisplayAds from '../components/AdminDisplayAds.vue'
 import AdminDisplayStats from '../components/AdminDisplayStats.vue'
 import AdminPoints from '../components/AdminPoints.vue'
 import AdminGroupSettings from '../components/AdminGroupSettings.vue'
+import AdminFaq from '../components/AdminFaq.vue'
 import AdminLineFeatures from '../components/AdminLineFeatures.vue'
 import AdminCommandStats from '../components/AdminCommandStats.vue'
 import AdminTarot from '../components/AdminTarot.vue'
@@ -403,6 +404,7 @@ const goToMember = async (legacyId) => {
 
       <div v-if="currentTab === 'line_group'" class="panel active">
         <AdminGroupSettings />
+        <AdminFaq />
       </div>
 
       <div v-if="currentTab === 'tarot'" class="panel active">

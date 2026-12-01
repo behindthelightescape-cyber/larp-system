@@ -22,6 +22,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { parseWhen, fmtDT, fmtDate, fmtTime } from './team.ts'
+import { type CarInfo, carFromCells } from './faq.ts'
 import { busAppReady, busAppCheck, getSettings, findAppGroup, renderNotice, noticeMessage, NOTICE_LABEL, type NoticeKind } from './busapp.ts'
 
 const env = (k: string) => Deno.env.get(k) || ''
@@ -746,4 +747,29 @@ export async function handleBusEvent(event: any, ctx: Ctx): Promise<boolean> {
     return true
   }
   return false
+}
+
+// ── 群組客服用：這個群組是哪一車（給 faq.ts 回答人數、時長、價格…）────────────────
+// 綁了公車表 → 讀那列（讀不到就用綁定時存的快照）；沒綁 → 用群組名稱的劇本查劇本資料庫
+export async function carInfoForGroup(groupId: string): Promise<CarInfo | null> {
+  if (!sheetReady() || !groupId) return null
+  const g = (await dbGet(`line_groups?group_id=eq.${encodeURIComponent(groupId)}&select=group_name,sheet_code,sheet_row&limit=1`))?.[0]
+  if (!g) return null
+  if (g.sheet_code) {
+    try {
+      const r = (await readSheet()).find(x => x.code === g.sheet_code)
+      if (r) return carFromCells(r.cells)
+    } catch (e) { console.error('faq readSheet:', e) }
+    if (Array.isArray(g.sheet_row) && g.sheet_row[0]) return carFromCells(g.sheet_row.map((x: unknown) => String(x ?? '')))
+  }
+  const info = parseGroupName(g.group_name || '')
+  if (!looksLikeBus(info)) return null
+  const f = findScript(await readScripts(), info.script!)
+  if (!f.hit) return null
+  const s = f.hit
+  const ox = (v: string, yes: string, no: string) => /^[oOvV○◯]$/.test(v) ? yes : /^[xX×]$/.test(v) ? no : v
+  return {
+    title: s.title, genre: s.genre, people: s.people, cross: ox(s.cross, '可以反串', '不建議反串'), price: s.price, want: '',
+    date: '', weekday: '', time: '', hours: s.hours, costume: ox(s.costume, '有換裝', '無換裝'), site: s.url,
+  }
 }

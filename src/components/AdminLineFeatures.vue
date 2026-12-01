@@ -11,7 +11,7 @@ const FEATURES = [
   { key: 'feature_tarot',  label: '塔羅牌', desc: '開放成員在群組使用塔羅牌抽牌功能' },
   { key: 'feature_summon', label: '召喚',   desc: '開放成員使用召喚指令' },
   { key: 'feature_card',   label: '名片',   desc: '開放成員查詢或展示個人名片' },
-  { key: 'feature_faq',    label: '群組客服', desc: '群組裡有人問「幾男幾女？」「地址在哪？」這類問題，燈燈自動回答（問答內容在「群組設定」編輯）' },
+  { key: 'feature_faq',    label: '群組客服', desc: '群組裡有人問「幾男幾女？」「地址在哪？」這類問題，燈燈自動回答（問答內容在「💬 版規」頁編輯）' },
   { key: 'feature_team',   label: '揪團',   desc: '群組裡用「揪團、+1、繳費、名單」等指令管理團務（需團務系統連線）' },
 ]
 

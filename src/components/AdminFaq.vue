@@ -73,7 +73,7 @@ const fmt = (iso) => iso ? new Date(iso).toLocaleString('zh-TW') : '—'
         <h3 class="fq-title">群組客服問答</h3>
         <p class="fq-sub">
           群組裡有人<b>用問句</b>問到關鍵字，燈燈就自動回答，不用叫它。
-          要先到「LINE 功能開關」打開「群組客服」。
+          要先到「⚙️ 群組設定」打開「群組客服」。
         </p>
         <p class="fq-sub">
           這團的人數、時長、價格、類型、換裝、日期時間，燈燈會自己從公車表帶，不用寫在這裡。

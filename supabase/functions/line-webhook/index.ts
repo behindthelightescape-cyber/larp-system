@@ -12,7 +12,7 @@
 import { handleTeamEvent, parseWhen, fmtDT } from '../_shared/team.ts'
 import { trackMembers, rosterCommand, rosterJoin } from '../_shared/busmembers.ts'
 import { handleBusEvent, sheetReady, readSheet, findCandidates, candidatesMessage, parseGroupName, describeGroup, looksLikeBus, carInfoForGroup } from '../_shared/bus.ts'
-import { looksLikeQuestion, wantsCarInfo, wantsAppInfo, answerFaq, parseFaqEntries, faqMessages } from '../_shared/faq.ts'
+import { wantsCarInfo, wantsAppInfo, answerFaq, parseFaqEntries, faqMessages, type FaqEntry } from '../_shared/faq.ts'
 
 // ── 環境變數（在 Supabase Dashboard > Edge Functions > Secrets 設定）──────
 const LINE_CHANNEL_SECRET  = Deno.env.get('LINE_CHANNEL_SECRET')!        // LINE Bot Channel Secret，用於驗證簽名
@@ -641,10 +641,7 @@ const replyOr = async (replyToken: string, messages: unknown[], fallback: string
 // 同一個群組、同一題 3 分鐘內不重複回（好幾個人接連問同一件事時不洗版）
 const faqRecent = new Map<string, number>()
 const FAQ_COOLDOWN_MS = 3 * 60_000
-const handleFaq = async (event: Record<string, unknown>, groupId: string, text: string) => {
-  if (!looksLikeQuestion(text)) return
-  const raw = (await dbGet('group_settings?key=eq.faq_entries&select=value&limit=1'))?.[0]?.value
-  const entries = parseFaqEntries(raw)
+const handleFaq = async (event: Record<string, unknown>, groupId: string, text: string, entries: FaqEntry[]) => {
   const needsApp = wantsAppInfo(text)
   const car = wantsCarInfo(text) ? await carInfoForGroup(groupId, needsApp).catch(e => { console.error('faq car:', e); return null }) : null
   const answers = answerFaq(text, entries, car)
@@ -714,11 +711,13 @@ const handleEvents = async (events: Record<string, unknown>[]) => {
   featureKeys.push('feature_team')
   features['feature_faq'] = false // 群組客服：預設關，後台打開才有
   featureKeys.push('feature_faq')
+  let faqEntries: FaqEntry[] = []
   try {
-    const featuresData = await dbGet(`group_settings?key=in.(${featureKeys.join(',')})&select=key,value`)
+    const featuresData = await dbGet(`group_settings?key=in.(${featureKeys.join(',')},faq_entries)&select=key,value`)
     if (Array.isArray(featuresData)) {
       for (const row of featuresData as { key: string; value: string }[]) {
-        features[row.key] = row.value === 'true'
+        if (row.key === 'faq_entries') faqEntries = parseFaqEntries(row.value)
+        else features[row.key] = row.value === 'true'
       }
     }
   } catch (e) {
@@ -871,7 +870,7 @@ const handleEvents = async (events: Record<string, unknown>[]) => {
     if (!isCard && !isMascot && !isTarot && !isRules && !isSect) {
       // ── 群組基本客服：不用叫燈燈，有人問「幾男幾女？」「地址在哪？」就自己回 ──
       if (features['feature_faq'] && source.type === 'group' && source.groupId) {
-        try { await handleFaq(event, String(source.groupId), text) } catch (e) { console.error('faq error:', e) }
+        try { await handleFaq(event, String(source.groupId), text, faqEntries) } catch (e) { console.error('faq error:', e) }
       }
       continue
     }

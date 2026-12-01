@@ -66,18 +66,22 @@ const intentsOf = (text: string) => {
 export const wantsCarInfo = (text: string) => intentsOf(text).length > 0
 export const wantsAppInfo = (text: string) => intentsOf(text).some(i => APP_INTENTS.has(i.key))
 
-// 後台問答表：任何一個關鍵字出現就算
+// 後台問答表：問句可以包含關鍵字，短語也可以直接對到整個關鍵字
 const keywordsOf = (e: FaqEntry) => e.keywords.split(/[,，、\n]/).map(clean).filter(Boolean)
 export const hasContent = (e: FaqEntry) => !!(e.answer.trim() || e.image)
-const matchEntry = (t: string, e: FaqEntry) => e.enabled && hasContent(e) && keywordsOf(e).some(k => t.includes(k))
 
 // 主判斷：回傳要回的答案（一句話最多 3 段，免得洗版）
 export function answerFaq(text: string, entries: FaqEntry[], car: CarInfo | null): FaqHit[] {
-  if (!looksLikeQuestion(text)) return []
+  const question = looksLikeQuestion(text)
   const t = clean(text)
+  const phrase = t.replace(/[!！。]+$/, '')
   const hits: FaqHit[] = []
-  for (const e of entries) if (matchEntry(t, e)) hits.push({ key: `faq:${e.id}`, text: e.answer.trim(), image: e.image || undefined })
-  if (car) {
+  for (const e of entries) {
+    if (e.enabled && hasContent(e) && keywordsOf(e).some(k => k === t || k === phrase || (question && t.includes(k)))) {
+      hits.push({ key: `faq:${e.id}`, text: e.answer.trim(), image: e.image || undefined })
+    }
+  }
+  if (question && car) {
     const carLines = CAR_INTENTS.filter(i => i.re.test(t)).map(i => ({ key: i.key, text: i.answer(car) })).filter(h => h.text)
     if (carLines.length) {
       hits.push({ key: `car:${carLines.map(h => h.key).join('+')}`, text: `🚌《${car.title}》\n` + carLines.map(h => h.text).join('\n') })

@@ -3,7 +3,7 @@
 // 判斷邏輯跟燈燈共用同一支 faq.ts，這裡試出來的結果就是群組裡會回的
 import { ref, computed, onMounted } from 'vue'
 import { supabase } from '../supabase'
-import { answerFaq, looksLikeQuestion, parseFaqEntries, hasContent } from '../../supabase/functions/_shared/faq.ts'
+import { answerFaq, parseFaqEntries, hasContent } from '../../supabase/functions/_shared/faq.ts'
 
 // 第一次打開時的範本：答案空白的不會回，填好再存就生效
 const TEMPLATE = [
@@ -93,7 +93,6 @@ const trial = ref('')
 const trialResult = computed(() => {
   const t = trial.value.trim()
   if (!t) return null
-  if (!looksLikeQuestion(t)) return { reply: '', why: '試試「地址」、「這場可以外食」或「有無調酒」這類問法' }
   const hits = answerFaq(t, entries.value, SAMPLE_CAR)
   return hits.length
     ? { reply: hits.map(h => h.text).filter(Boolean).join('\n\n'), images: hits.map(h => h.image).filter(Boolean), why: '' }
@@ -109,7 +108,7 @@ const fmt = (iso) => iso ? new Date(iso).toLocaleString('zh-TW') : '—'
       <div>
         <h3 class="fq-title">群組客服問答</h3>
         <p class="fq-sub">
-          群組裡問到關鍵字，燈燈會自動回答。像「地址」或「這場可以外食」也能直接問。
+          問句裡出現關鍵字，或整句就是關鍵字，燈燈就會回答。
           要先到「⚙️ 群組設定」打開「群組客服」。
         </p>
         <p class="fq-sub">

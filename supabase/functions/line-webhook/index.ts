@@ -12,7 +12,7 @@
 import { handleTeamEvent, parseWhen, fmtDT } from '../_shared/team.ts'
 import { trackMembers, rosterCommand, rosterJoin } from '../_shared/busmembers.ts'
 import { handleBusEvent, sheetReady, readSheet, findCandidates, candidatesMessage, parseGroupName, describeGroup, looksLikeBus, carInfoForGroup } from '../_shared/bus.ts'
-import { looksLikeQuestion, wantsCarInfo, answerFaq, parseFaqEntries, faqMessages } from '../_shared/faq.ts'
+import { looksLikeQuestion, wantsCarInfo, wantsAppInfo, answerFaq, parseFaqEntries, faqMessages } from '../_shared/faq.ts'
 
 // ── 環境變數（在 Supabase Dashboard > Edge Functions > Secrets 設定）──────
 const LINE_CHANNEL_SECRET  = Deno.env.get('LINE_CHANNEL_SECRET')!        // LINE Bot Channel Secret，用於驗證簽名
@@ -645,7 +645,7 @@ const handleFaq = async (event: Record<string, unknown>, groupId: string, text: 
   if (!looksLikeQuestion(text)) return
   const raw = (await dbGet('group_settings?key=eq.faq_entries&select=value&limit=1'))?.[0]?.value
   const entries = parseFaqEntries(raw)
-  const car = wantsCarInfo(text) ? await carInfoForGroup(groupId).catch(e => { console.error('faq car:', e); return null }) : null
+  const car = wantsCarInfo(text) ? await carInfoForGroup(groupId, wantsAppInfo(text)).catch(e => { console.error('faq car:', e); return null }) : null
   const now = Date.now()
   const hits = answerFaq(text, entries, car).filter(h => (now - (faqRecent.get(`${groupId}|${h.key}`) || 0)) > FAQ_COOLDOWN_MS)
   if (!hits.length) return

@@ -12,6 +12,8 @@ export type FaqEntry = { id: string; keywords: string; answer: string; enabled: 
 export type CarInfo = {
   title: string; genre: string; people: string; cross: string; price: string; want: string
   date: string; weekday: string; time: string; hours: string; costume: string; site: string
+  // 公車管家那團的「不方便飲食」「有調酒」設定 → 跟行前提醒同一句（沒對到公車管家的團就沒有）
+  food?: string; drink?: string
 }
 
 export type FaqHit = { key: string; text: string; image?: string }
@@ -43,14 +45,22 @@ const CAR_INTENTS: CarIntent[] = [
     answer: c => c.costume ? `👗 ${c.costume}` : '' },
   { key: 'when', re: /幾點(開始|集合|到|入場|開|的場|場)|幾點[?？]*$|哪天|哪一天|星期幾|禮拜幾|什麼時候(開始|玩|開)|日期是|時間是/,
     answer: c => c.date ? `📅 ${c.date}${c.weekday ? `（${c.weekday.replace('星期', '')}）` : ''}${c.time ? ` ${c.time}` : ''}` : '' },
+  // 下面兩個要讀公車管家（APP_INTENTS）
+  { key: 'food', re: /可以吃|能吃|吃東西|邊玩邊吃|飲食|外送|外食|外賣|帶食物|帶吃的|零食|便當|先吃|吃飽再|宵夜|晚餐|午餐|uber|foodpanda/,
+    answer: c => c.food || '' },
+  { key: 'drink', re: /調酒|喝酒|有酒|酒精|飲酒|喝的|飲料/,
+    answer: c => c.drink || '' },
 ]
+const APP_INTENTS = new Set(['food', 'drink'])
 
-// 這句話會用到「這團的資訊」嗎？（先判斷，再決定要不要去讀公車表，省一次讀取）
-export const wantsCarInfo = (text: string) => {
-  if (!looksLikeQuestion(text)) return false
+const intentsOf = (text: string) => {
+  if (!looksLikeQuestion(text)) return []
   const t = clean(text)
-  return CAR_INTENTS.some(i => i.re.test(t))
+  return CAR_INTENTS.filter(i => i.re.test(t))
 }
+// 這句話會用到「這團的資訊」嗎？要不要去問公車管家？（先判斷，免得每句話都去讀）
+export const wantsCarInfo = (text: string) => intentsOf(text).length > 0
+export const wantsAppInfo = (text: string) => intentsOf(text).some(i => APP_INTENTS.has(i.key))
 
 // 後台問答表：任何一個關鍵字出現就算
 const keywordsOf = (e: FaqEntry) => e.keywords.split(/[,，、\n]/).map(clean).filter(Boolean)

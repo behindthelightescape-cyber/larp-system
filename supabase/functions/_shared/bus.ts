@@ -23,7 +23,7 @@
 
 import { parseWhen, fmtDT, fmtDate, fmtTime } from './team.ts'
 import { type CarInfo, carFromCells } from './faq.ts'
-import { busAppReady, busAppCheck, getSettings, findAppGroup, renderNotice, noticeMessage, NOTICE_LABEL, type NoticeKind } from './busapp.ts'
+import { busAppReady, busAppCheck, getSettings, findAppGroup, getAppGroup, foodDrinkLines, renderNotice, noticeMessage, NOTICE_LABEL, type NoticeKind } from './busapp.ts'
 
 const env = (k: string) => Deno.env.get(k) || ''
 const SUPABASE_URL = env('SUPABASE_URL')
@@ -751,10 +751,36 @@ export async function handleBusEvent(event: any, ctx: Ctx): Promise<boolean> {
 
 // ── 群組客服用：這個群組是哪一車（給 faq.ts 回答人數、時長、價格…）────────────────
 // 綁了公車表 → 讀那列（讀不到就用綁定時存的快照）；沒綁 → 用群組名稱的劇本查劇本資料庫
-export async function carInfoForGroup(groupId: string): Promise<CarInfo | null> {
-  if (!sheetReady() || !groupId) return null
-  const g = (await dbGet(`line_groups?group_id=eq.${encodeURIComponent(groupId)}&select=group_name,sheet_code,sheet_row&limit=1`))?.[0]
+// withApp：要不要去公車管家讀這團的飲食／調酒設定（有人問吃的、喝的才讀）
+export async function carInfoForGroup(groupId: string, withApp = false): Promise<CarInfo | null> {
+  if (!groupId) return null
+  // deno-lint-ignore no-explicit-any
+  const g: any = (await dbGet(`line_groups?group_id=eq.${encodeURIComponent(groupId)}&select=group_name,sheet_code,sheet_row,app_group_id&limit=1`))?.[0]
   if (!g) return null
+  const [car, app] = await Promise.all([
+    sheetReady() ? sheetCar(g).catch(e => { console.error('faq sheet:', e); return null }) : Promise.resolve(null),
+    withApp && busAppReady() ? appFoodDrink(g).catch(e => { console.error('faq app:', e); return null }) : Promise.resolve(null),
+  ])
+  if (!app) return car
+  return { ...(car || carFromCells([app.title])), food: app.food, drink: app.drink }
+}
+
+// 公車管家裡這團：用記住的 app_group_id，沒有就用群組名稱找（跟收款通知同一套）
+// deno-lint-ignore no-explicit-any
+async function appFoodDrink(g: any): Promise<{ title: string; food: string; drink: string } | null> {
+  // deno-lint-ignore no-explicit-any
+  let hit: any = g.app_group_id ? await getAppGroup(g.app_group_id) : null
+  if (!hit) {
+    const q = appQuery(g)
+    if (!q) return null
+    hit = (await findAppGroup({ script: q.script, date: q.date, time: q.time || undefined })).hit
+  }
+  if (!hit) return null
+  return { title: String(hit.title || ''), ...foodDrinkLines(hit, await getSettings()) }
+}
+
+// deno-lint-ignore no-explicit-any
+async function sheetCar(g: any): Promise<CarInfo | null> {
   if (g.sheet_code) {
     try {
       const r = (await readSheet()).find(x => x.code === g.sheet_code)

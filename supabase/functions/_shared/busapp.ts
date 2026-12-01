@@ -321,3 +321,14 @@ export async function addLineMembers(appGroupId: string, people: LinePerson[]): 
 
 // deno-lint-ignore no-explicit-any
 export const getAppGroup = (id: string): Promise<any | null> => getDoc(`groups/${encodeURIComponent(id)}`)
+
+// ── 群組客服用：這團的飲食／調酒提醒（跟行前提醒挑同一句，後台改過公版就用改過的）──
+// drink：有調酒就是調酒提醒；沒勾調酒就說沒有附
+// deno-lint-ignore no-explicit-any
+export function foodDrinkLines(g: any, st: any): { food: string; drink: string } {
+  const tpl = (k: string) => { const c = st?.notificationTemplates?.[k]; return typeof c === 'string' ? c : DEFAULT_TEMPLATES[k] }
+  return {
+    food: tpl(g.avoidEating === true ? 'eveFoodRestricted' : 'eveFoodNormal').trim(),
+    drink: g.hasAlcohol === true ? tpl('eveAlcohol').trim() : '🍸 這場沒有附調酒，想喝什麼可以自備飲料喔～',
+  }
+}

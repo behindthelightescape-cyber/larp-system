@@ -12,7 +12,7 @@
 import { handleTeamEvent, parseWhen, fmtDT } from '../_shared/team.ts'
 import { trackMembers, rosterCommand, rosterJoin } from '../_shared/busmembers.ts'
 import { handleBusEvent, sheetReady, readSheet, findCandidates, candidatesMessage, parseGroupName, describeGroup, looksLikeBus, carInfoForGroup } from '../_shared/bus.ts'
-import { looksLikeQuestion, wantsCarInfo, answerFaq, parseFaqEntries } from '../_shared/faq.ts'
+import { looksLikeQuestion, wantsCarInfo, answerFaq, parseFaqEntries, faqMessages } from '../_shared/faq.ts'
 
 // ── 環境變數（在 Supabase Dashboard > Edge Functions > Secrets 設定）──────
 const LINE_CHANNEL_SECRET  = Deno.env.get('LINE_CHANNEL_SECRET')!        // LINE Bot Channel Secret，用於驗證簽名
@@ -650,7 +650,8 @@ const handleFaq = async (event: Record<string, unknown>, groupId: string, text: 
   const hits = answerFaq(text, entries, car).filter(h => (now - (faqRecent.get(`${groupId}|${h.key}`) || 0)) > FAQ_COOLDOWN_MS)
   if (!hits.length) return
   hits.forEach(h => faqRecent.set(`${groupId}|${h.key}`, now))
-  await replyOr(event.replyToken as string, [{ type: 'text', text: hits.map(h => h.text).join('\n\n') }], '', 'faq')
+  // 圖片被 LINE 退（網址失效等）→ 至少把文字回出去
+  await replyOr(event.replyToken as string, faqMessages(hits), hits.map(h => h.text).filter(Boolean).join('\n\n'), 'faq')
   await dbInsert('line_command_log', { command: '客服', line_user_id: (event.source as Record<string, unknown>)?.userId ?? null, group_id: groupId })
   console.log('faq', groupId, hits.map(h => h.key))
 }

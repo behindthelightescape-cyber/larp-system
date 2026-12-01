@@ -3,7 +3,7 @@
 // 判斷邏輯跟燈燈共用同一支 faq.ts，這裡試出來的結果就是群組裡會回的
 import { ref, computed, onMounted } from 'vue'
 import { supabase } from '../supabase'
-import { answerFaq, looksLikeQuestion, parseFaqEntries } from '../../supabase/functions/_shared/faq.ts'
+import { answerFaq, looksLikeQuestion, parseFaqEntries, hasContent } from '../../supabase/functions/_shared/faq.ts'
 
 // 第一次打開時的範本：答案空白的不會回，填好再存就生效
 const TEMPLATE = [
@@ -31,7 +31,44 @@ onMounted(async () => {
   loading.value = false
 })
 
-const add = () => { entries.value.push({ id: newId(), keywords: '', answer: '', enabled: true }); dirty.value = true }
+const add = () => { entries.value.push({ id: newId(), keywords: '', answer: '', enabled: true, image: '' }); dirty.value = true }
+
+// ── 圖片：縮到最長邊 1600、轉 JPG 再上傳（LINE 只收 JPG／PNG，預覽圖要小於 1MB）──
+const BUCKET = 'display-ads'
+const uploading = ref('')
+const shrink = (file) => new Promise((resolve, reject) => {
+  const img = new Image()
+  img.onload = () => {
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height))
+    const c = document.createElement('canvas')
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+    const g = c.getContext('2d')
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height) // 透明 PNG 轉 JPG 不要變黑底
+    g.drawImage(img, 0, 0, c.width, c.height)
+    URL.revokeObjectURL(img.src)
+    c.toBlob(b => b ? resolve(b) : reject(new Error('圖片轉檔失敗')), 'image/jpeg', 0.85)
+  }
+  img.onerror = () => reject(new Error('讀不到這張圖（請用 JPG 或 PNG）'))
+  img.src = URL.createObjectURL(file)
+})
+const pickImage = async (e, ev) => {
+  const file = ev.target.files?.[0]
+  ev.target.value = ''
+  if (!file) return
+  uploading.value = e.id
+  try {
+    const blob = await shrink(file)
+    const path = `faq/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`
+    const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' })
+    if (error) throw error
+    e.image = supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl
+    dirty.value = true
+  } catch (err) {
+    alert('圖片上傳失敗：' + (err.message || err))
+  }
+  uploading.value = ''
+}
+const removeImage = (e) => { e.image = ''; dirty.value = true }
 const remove = (i) => {
   if (!confirm('刪掉這一題？（按「儲存」之後才會生效）')) return
   entries.value.splice(i, 1); dirty.value = true
@@ -40,7 +77,7 @@ const remove = (i) => {
 const save = async () => {
   saving.value = true
   const now = new Date().toISOString()
-  const value = JSON.stringify(entries.value.map(e => ({ id: e.id, keywords: e.keywords.trim(), answer: e.answer.trim(), enabled: e.enabled })))
+  const value = JSON.stringify(entries.value.map(e => ({ id: e.id, keywords: e.keywords.trim(), answer: e.answer.trim(), enabled: e.enabled, image: e.image || '' })))
   const { error } = await supabase.from('group_settings').upsert({ key: 'faq_entries', value, updated_at: now })
   if (error) alert('儲存失敗：' + error.message)
   else { savedAt.value = now; dirty.value = false }
@@ -59,8 +96,8 @@ const trialResult = computed(() => {
   if (!looksLikeQuestion(t)) return { reply: '', why: '不像問句（沒有問號、嗎、請問、幾、多久、多少、哪…），燈燈不會回' }
   const hits = answerFaq(t, entries.value, SAMPLE_CAR)
   return hits.length
-    ? { reply: hits.map(h => h.text).join('\n\n'), why: '' }
-    : { reply: '', why: '沒有對到任何關鍵字（或對到的那題答案還空著），燈燈不會回' }
+    ? { reply: hits.map(h => h.text).filter(Boolean).join('\n\n'), images: hits.map(h => h.image).filter(Boolean), why: '' }
+    : { reply: '', images: [], why: '沒有對到任何關鍵字（或對到的那題答案和圖片都空著），燈燈不會回' }
 })
 
 const fmt = (iso) => iso ? new Date(iso).toLocaleString('zh-TW') : '—'
@@ -85,7 +122,7 @@ const fmt = (iso) => iso ? new Date(iso).toLocaleString('zh-TW') : '—'
 
     <div v-if="loading" class="fq-loading">讀取中...</div>
     <template v-else>
-      <div v-for="(e, i) in entries" :key="e.id" class="fq-item" :class="{ off: !e.enabled || !e.answer.trim() }">
+      <div v-for="(e, i) in entries" :key="e.id" class="fq-item" :class="{ off: !e.enabled || !hasContent(e) }">
         <div class="fq-row">
           <label class="fq-label">關鍵字</label>
           <input v-model="e.keywords" class="fq-input" placeholder="用逗號分隔，例如：地址,地點,怎麼去" @input="dirty = true" />
@@ -94,9 +131,21 @@ const fmt = (iso) => iso ? new Date(iso).toLocaleString('zh-TW') : '—'
           <label class="fq-label">回答</label>
           <textarea v-model="e.answer" class="fq-input" rows="3" placeholder="燈燈要回的內容（空白就不會回）" @input="dirty = true" />
         </div>
+        <div class="fq-row">
+          <label class="fq-label">圖片</label>
+          <div class="fq-img">
+            <img v-if="e.image" :src="e.image" class="fq-thumb" />
+            <label class="btn-img">
+              {{ uploading === e.id ? '上傳中...' : e.image ? '換一張' : '＋ 加圖片' }}
+              <input type="file" accept="image/jpeg,image/png" hidden :disabled="!!uploading" @change="pickImage(e, $event)" />
+            </label>
+            <button v-if="e.image" class="btn-del" @click="removeImage(e)">移除圖片</button>
+            <span class="fq-hint">選填。燈燈回完文字再送這張圖（店門口、地圖截圖、匯款資訊…）</span>
+          </div>
+        </div>
         <div class="fq-actions">
           <label class="fq-toggle"><input type="checkbox" v-model="e.enabled" @change="dirty = true" /> 啟用</label>
-          <span v-if="!e.answer.trim()" class="fq-warn">答案還空著，不會回</span>
+          <span v-if="!hasContent(e)" class="fq-warn">答案和圖片都空著，不會回</span>
           <button class="btn-del" @click="remove(i)">刪除</button>
         </div>
       </div>
@@ -112,7 +161,8 @@ const fmt = (iso) => iso ? new Date(iso).toLocaleString('zh-TW') : '—'
         <input v-model="trial" class="fq-input" placeholder="例如：請問這本幾男幾女？地址在哪？" />
         <template v-if="trialResult">
           <pre v-if="trialResult.reply" class="fq-reply">{{ trialResult.reply }}</pre>
-          <div v-else class="fq-why">{{ trialResult.why }}</div>
+          <img v-for="u in trialResult.images" :key="u" :src="u" class="fq-reply-img" />
+          <div v-if="trialResult.why" class="fq-why">{{ trialResult.why }}</div>
         </template>
       </div>
     </template>
@@ -160,5 +210,10 @@ const fmt = (iso) => iso ? new Date(iso).toLocaleString('zh-TW') : '—'
   margin: 0; background: #06c755; color: #fff; border-radius: 12px; padding: 10px 14px;
   white-space: pre-wrap; font-family: inherit; font-size: 0.9rem; align-self: flex-start; max-width: 90%;
 }
+.fq-img { flex: 1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fq-thumb { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; border: 1px solid #333; }
+.btn-img { border: 1px solid #555; color: #ccc; border-radius: 6px; padding: 4px 12px; cursor: pointer; font-size: 0.85rem; }
+.fq-hint { color: #555; font-size: 0.78rem; }
+.fq-reply-img { max-width: 220px; border-radius: 12px; align-self: flex-start; }
 .fq-why { color: #777; font-size: 0.85rem; }
 </style>

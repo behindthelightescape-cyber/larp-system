@@ -5,7 +5,8 @@
 // 1. 這團的資訊（人數、時長、價格、類型、換裝、日期時間）：從群組綁定的公車表那列帶出來
 // 2. 後台問答表（地址、停車、付款…）：group_settings.faq_entries，關鍵字用逗號分隔
 
-export type FaqEntry = { id: string; keywords: string; answer: string; enabled: boolean }
+// image：圖片網址（https、JPG/PNG），燈燈回完文字再送圖；可以只放圖不寫字
+export type FaqEntry = { id: string; keywords: string; answer: string; enabled: boolean; image?: string }
 
 // 這團的資訊：欄位跟公車表 A～M 一樣（沒有的就空字串）
 export type CarInfo = {
@@ -13,7 +14,7 @@ export type CarInfo = {
   date: string; weekday: string; time: string; hours: string; costume: string; site: string
 }
 
-export type FaqHit = { key: string; text: string }
+export type FaqHit = { key: string; text: string; image?: string }
 
 // 問句：有問號，或有「嗎、請問、怎麼、幾、多久、多少、哪、什麼…」
 // 太長的多半是在聊天或貼文，不接
@@ -53,14 +54,15 @@ export const wantsCarInfo = (text: string) => {
 
 // 後台問答表：任何一個關鍵字出現就算
 const keywordsOf = (e: FaqEntry) => e.keywords.split(/[,，、\n]/).map(clean).filter(Boolean)
-const matchEntry = (t: string, e: FaqEntry) => e.enabled && e.answer.trim() && keywordsOf(e).some(k => t.includes(k))
+export const hasContent = (e: FaqEntry) => !!(e.answer.trim() || e.image)
+const matchEntry = (t: string, e: FaqEntry) => e.enabled && hasContent(e) && keywordsOf(e).some(k => t.includes(k))
 
 // 主判斷：回傳要回的答案（一句話最多 3 段，免得洗版）
 export function answerFaq(text: string, entries: FaqEntry[], car: CarInfo | null): FaqHit[] {
   if (!looksLikeQuestion(text)) return []
   const t = clean(text)
   const hits: FaqHit[] = []
-  for (const e of entries) if (matchEntry(t, e)) hits.push({ key: `faq:${e.id}`, text: e.answer.trim() })
+  for (const e of entries) if (matchEntry(t, e)) hits.push({ key: `faq:${e.id}`, text: e.answer.trim(), image: e.image || undefined })
   if (car) {
     const carLines = CAR_INTENTS.filter(i => i.re.test(t)).map(i => ({ key: i.key, text: i.answer(car) })).filter(h => h.text)
     if (carLines.length) {
@@ -74,7 +76,8 @@ export const parseFaqEntries = (raw: unknown): FaqEntry[] => {
   try {
     const v = typeof raw === 'string' ? JSON.parse(raw) : raw
     return Array.isArray(v) ? v.filter(e => e && typeof e.keywords === 'string' && typeof e.answer === 'string')
-      .map(e => ({ id: String(e.id || ''), keywords: e.keywords, answer: e.answer, enabled: e.enabled !== false })) : []
+      .map(e => ({ id: String(e.id || ''), keywords: e.keywords, answer: e.answer, enabled: e.enabled !== false,
+        image: typeof e.image === 'string' && /^https:\/\//.test(e.image) ? e.image : '' })) : []
   } catch { return [] }
 }
 
@@ -83,3 +86,11 @@ export const carFromCells = (c: string[]): CarInfo => ({
   title: c[0] || '', genre: c[1] || '', people: c[2] || '', cross: c[3] || '', price: c[4] || '', want: c[5] || '',
   date: c[6] || '', weekday: c[7] || '', time: c[8] || '', hours: c[9] || '', costume: c[10] || '', site: c[12] || '',
 })
+
+// 回覆訊息：文字合成一則，圖片各一則（LINE 一次最多 5 則）
+export const faqMessages = (hits: FaqHit[]) => {
+  const text = hits.map(h => h.text).filter(Boolean).join('\n\n')
+  const imgs = hits.map(h => h.image).filter((u): u is string => !!u)
+    .map(u => ({ type: 'image', originalContentUrl: u, previewImageUrl: u }))
+  return [...(text ? [{ type: 'text', text }] : []), ...imgs].slice(0, 5)
+}

@@ -108,7 +108,7 @@ const fmt = (iso) => iso ? new Date(iso).toLocaleString('zh-TW') : '—'
       <div>
         <h3 class="fq-title">群組客服問答</h3>
         <p class="fq-sub">
-          問句裡出現關鍵字，或整句就是關鍵字，燈燈就會回答。
+          群組訊息只要包含下方設定的關鍵字，燈燈就會回答。
           要先到「⚙️ 群組設定」打開「群組客服」。
         </p>
         <p class="fq-sub">

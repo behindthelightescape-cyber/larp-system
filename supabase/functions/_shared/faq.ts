@@ -66,7 +66,7 @@ const intentsOf = (text: string) => {
 export const wantsCarInfo = (text: string) => intentsOf(text).length > 0
 export const wantsAppInfo = (text: string) => intentsOf(text).some(i => APP_INTENTS.has(i.key))
 
-// 後台問答表：問句可以包含關鍵字，短語也可以直接對到整個關鍵字
+// 後台問答表：句中出現任一關鍵字就算
 const keywordsOf = (e: FaqEntry) => e.keywords.split(/[,，、\n]/).map(clean).filter(Boolean)
 export const hasContent = (e: FaqEntry) => !!(e.answer.trim() || e.image)
 
@@ -74,10 +74,9 @@ export const hasContent = (e: FaqEntry) => !!(e.answer.trim() || e.image)
 export function answerFaq(text: string, entries: FaqEntry[], car: CarInfo | null): FaqHit[] {
   const question = looksLikeQuestion(text)
   const t = clean(text)
-  const phrase = t.replace(/[!！。]+$/, '')
   const hits: FaqHit[] = []
   for (const e of entries) {
-    if (e.enabled && hasContent(e) && keywordsOf(e).some(k => k === t || k === phrase || (question && t.includes(k)))) {
+    if (e.enabled && hasContent(e) && keywordsOf(e).some(k => t.includes(k))) {
       hits.push({ key: `faq:${e.id}`, text: e.answer.trim(), image: e.image || undefined })
     }
   }

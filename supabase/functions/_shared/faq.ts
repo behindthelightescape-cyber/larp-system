@@ -18,12 +18,16 @@ export type CarInfo = {
 
 export type FaqHit = { key: string; text: string; image?: string }
 
-// 問句：有問號，或有「嗎、請問、怎麼、幾、多久、多少、哪、什麼…」
+// 問句：接受問號、口語疑問詞，以及只寫主題的客服短問法
 // 太長的多半是在聊天或貼文，不接
-const QUESTION = /[?？]|嗎|請問|怎麼|怎樣|如何|幾|多久|多少|哪|什麼|甚麼|是不是|有沒有|要不要/
-export const looksLikeQuestion = (t: string) => t.length <= 60 && QUESTION.test(t)
-
+const QUESTION = /[?？]|嗎|請問|想問|怎麼|怎樣|如何|幾|多久|多少|哪|什麼|甚麼|是不是|有沒有|要不要|可不可以|能不能|方不方便|行不行|可否|能否|有無|[呢咧]$/
 const clean = (t: string) => t.replace(/\s+/g, '').toLowerCase()
+// 簡短的主題可以單獨成句。完整的陳述仍須有疑問用語才會觸發。
+const SHORT_QUESTION = /^(?:地址|停車|停車資訊|付款方式|匯款資訊|匯款帳號|菜單|人數|價格|費用|時長|換裝|調酒|飲食|外食|外送|(?:這場|這團)?(?:可以|能|可)(?:吃東西|外食|外送|叫外送|帶飲料))$/
+export const looksLikeQuestion = (text: string) => {
+  const t = text.trim()
+  return t.length <= 60 && (QUESTION.test(t) || SHORT_QUESTION.test(clean(t)))
+}
 
 // 這團的資訊：每一種問法 → 要回哪一欄
 type CarIntent = { key: string; re: RegExp; answer: (c: CarInfo) => string }
@@ -46,7 +50,7 @@ const CAR_INTENTS: CarIntent[] = [
   { key: 'when', re: /幾點(開始|集合|到|入場|開|的場|場)|幾點[?？]*$|哪天|哪一天|星期幾|禮拜幾|什麼時候(開始|玩|開)|日期是|時間是/,
     answer: c => c.date ? `📅 ${c.date}${c.weekday ? `（${c.weekday.replace('星期', '')}）` : ''}${c.time ? ` ${c.time}` : ''}` : '' },
   // 下面兩個要讀公車管家（APP_INTENTS）
-  { key: 'food', re: /可以吃|能吃|吃東西|邊玩邊吃|飲食|外送|外食|外賣|帶食物|帶吃的|零食|便當|先吃|吃飽再|宵夜|晚餐|午餐|uber|foodpanda/,
+  { key: 'food', re: /可以吃|能吃|(?:可不可以|能不能|可否|能否)吃|吃東西|邊玩邊吃|飲食|外送|外食|外賣|帶食物|帶吃的|零食|便當|先吃|吃飽再|宵夜|晚餐|午餐|uber|foodpanda/,
     answer: c => c.food || '' },
   { key: 'drink', re: /調酒|喝酒|有酒|酒精|飲酒|喝的|飲料/,
     answer: c => c.drink || '' },

@@ -93,7 +93,7 @@ const trial = ref('')
 const trialResult = computed(() => {
   const t = trial.value.trim()
   if (!t) return null
-  if (!looksLikeQuestion(t)) return { reply: '', why: '不像問句（沒有問號、嗎、請問、幾、多久、多少、哪…），燈燈不會回' }
+  if (!looksLikeQuestion(t)) return { reply: '', why: '試試「地址」、「這場可以外食」或「有無調酒」這類問法' }
   const hits = answerFaq(t, entries.value, SAMPLE_CAR)
   return hits.length
     ? { reply: hits.map(h => h.text).filter(Boolean).join('\n\n'), images: hits.map(h => h.image).filter(Boolean), why: '' }
@@ -109,7 +109,7 @@ const fmt = (iso) => iso ? new Date(iso).toLocaleString('zh-TW') : '—'
       <div>
         <h3 class="fq-title">群組客服問答</h3>
         <p class="fq-sub">
-          群組裡有人<b>用問句</b>問到關鍵字，燈燈就自動回答，不用叫它。
+          群組裡問到關鍵字，燈燈會自動回答。像「地址」或「這場可以外食」也能直接問。
           要先到「⚙️ 群組設定」打開「群組客服」。
         </p>
         <p class="fq-sub">

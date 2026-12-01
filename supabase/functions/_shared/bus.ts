@@ -33,6 +33,7 @@ export const SHEET_ID = '10WjDhoTs2Zt0SiJvXenb9x9wUoajQEGNURpxrIa6Z8s'
 export const SHEET_NAME = '劇光燈 揪團清單'
 const RANGE = `'${SHEET_NAME}'!A1:Z400`
 const FIRST_DATA_ROW = 3 // 第 1 列說明、第 2 列表頭
+const FIRST_SORTABLE_ROW = FIRST_DATA_ROW + 1 // 保留第 3 列，避免整欄公式的引用起點被移動
 const COL = { title: 0, people: 2, price: 4, want: 5, date: 6, weekday: 7, time: 8, notes: 11, code: 25 } // Z = 25
 const GOLD = '#D4AF37'
 
@@ -376,9 +377,9 @@ function rowTime(r: BusRow): number {
 }
 // 插在第一個比它晚（或沒日期）的列前面；都比它早、或它自己沒日期，就接在最後一列後面
 function slotFor(rows: BusRow[], ts: number): number {
-  const later = Number.isFinite(ts) ? rows.find(r => rowTime(r) > ts) : undefined
+  const later = Number.isFinite(ts) ? rows.find(r => r.row >= FIRST_SORTABLE_ROW && rowTime(r) > ts) : undefined
   if (later) return later.row
-  return rows.length ? rows[rows.length - 1].row + 1 : FIRST_DATA_ROW
+  return Math.max(FIRST_SORTABLE_ROW, (rows.at(-1)?.row ?? FIRST_DATA_ROW) + 1)
 }
 export function insertRowNumber(rows: BusRow[], g: GroupInfo): number {
   return slotFor(rows, g.hasDate && g.start_at ? new Date(g.start_at).getTime() : Infinity)
@@ -388,7 +389,7 @@ export function insertRowNumber(rows: BusRow[], g: GroupInfo): number {
 async function reposition(code: string) {
   const rows = await readSheet()
   const self = rows.find(r => r.code === code)
-  if (!self) return
+  if (!self || self.row < FIRST_SORTABLE_ROW) return
   const target = slotFor(rows.filter(r => r !== self), rowTime(self))
   if (target === self.row || target === self.row + 1) return
   const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}:batchUpdate`, {
@@ -440,18 +441,18 @@ export const MANUAL_COLS = [0, 5, 6, 8] // A 劇本、F 誠徵、G 日期、I �
 async function insertRow(rowNum: number, values: string[], code: string, L: Layout) {
   const tok = await googleToken()
   const sheetsApi = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}:batchUpdate`
-  // 1. 插入空白列（格式、下拉選單沿用上一列；插在第一筆資料時沿用下一列）
+  // 1. 從第 4 列起插入空白列，格式和下拉選單沿用上一列
   const res = await fetch(sheetsApi, {
     method: 'POST', headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ requests: [{ insertDimension: {
       range: { sheetId: BUS_SHEET_GID, dimension: 'ROWS', startIndex: rowNum - 1, endIndex: rowNum },
-      inheritFromBefore: rowNum > FIRST_DATA_ROW,
+      inheritFromBefore: true,
     } }] }),
   })
   if (!res.ok) throw new Error(`公車表插入新列失敗（${res.status}）：${(await res.text()).slice(0, 200)}`)
   // 2. 每列各自有公式的欄：從隔壁列複製公式
   if (L.perRow.size) {
-    const src = rowNum > FIRST_DATA_ROW ? rowNum - 1 : rowNum + 1
+    const src = rowNum - 1
     const res3 = await fetch(sheetsApi, {
       method: 'POST', headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ requests: [...L.perRow].map(c => ({ copyPaste: {

@@ -645,9 +645,15 @@ const handleFaq = async (event: Record<string, unknown>, groupId: string, text: 
   if (!looksLikeQuestion(text)) return
   const raw = (await dbGet('group_settings?key=eq.faq_entries&select=value&limit=1'))?.[0]?.value
   const entries = parseFaqEntries(raw)
-  const car = wantsCarInfo(text) ? await carInfoForGroup(groupId, wantsAppInfo(text)).catch(e => { console.error('faq car:', e); return null }) : null
+  const needsApp = wantsAppInfo(text)
+  const car = wantsCarInfo(text) ? await carInfoForGroup(groupId, needsApp).catch(e => { console.error('faq car:', e); return null }) : null
+  const answers = answerFaq(text, entries, car)
+  if (needsApp && !answers.length) {
+    console.log('faq: 無可用的飲食或調酒回答', groupId)
+    answers.push({ key: 'car:food-drink-unknown', text: '這場的飲食或調酒資訊還需要確認，請問一下這團的主揪喔～' })
+  }
   const now = Date.now()
-  const hits = answerFaq(text, entries, car).filter(h => (now - (faqRecent.get(`${groupId}|${h.key}`) || 0)) > FAQ_COOLDOWN_MS)
+  const hits = answers.filter(h => (now - (faqRecent.get(`${groupId}|${h.key}`) || 0)) > FAQ_COOLDOWN_MS)
   if (!hits.length) return
   hits.forEach(h => faqRecent.set(`${groupId}|${h.key}`, now))
   // 圖片被 LINE 退（網址失效等）→ 至少把文字回出去

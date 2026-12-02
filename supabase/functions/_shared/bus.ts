@@ -534,7 +534,7 @@ export async function handleBusEvent(event: any, ctx: Ctx): Promise<boolean> {
     if (/^(綁定|綁定公車|綁公車)$/.test(text)) cmd = 'find'
     else if (/^(這車|這台車|這班|公車)$/.test(text)) cmd = 'show'
     else if (/^(解除綁定|取消綁定)$/.test(text)) cmd = 'unbind'
-    else if ((m = text.match(/^開車\s*(?:(?:誠徵|缺)\s*)?(\d.*)?$/))) { cmd = 'create?'; arg = (m[1] || '').trim() }
+    else if ((m = text.match(/^開車\s*(?:(?:誠徵|缺)\s*)?((?:[-－−]\s*)?\d.*)?$/))) { cmd = 'create?'; arg = (m[1] || '').trim() }
     else if (/^(滿了|已滿|滿團)$/.test(text)) { cmd = 'want'; arg = '已滿' }
     else if (/^公車表結構$/.test(text)) cmd = 'layout'
     else if (/^公車管家檢查$/.test(text)) cmd = 'appcheck'

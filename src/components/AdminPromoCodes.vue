@@ -26,6 +26,7 @@ const form = ref({
   title: '',
   description: '',
   valid_days: 30,
+  expires_on: '',
   max_uses: 0,
   limit_per_user: 1,
   reuse_after_redeem: false,
@@ -56,7 +57,7 @@ const fetchPromoCodes = async () => {
 const openAddModal = () => {
   form.value = {
     id: '', code: '', title: '', description: '',
-    valid_days: 30, max_uses: 0, limit_per_user: 1, reuse_after_redeem: false, is_active: true
+    valid_days: 30, expires_on: '', max_uses: 0, limit_per_user: 1, reuse_after_redeem: false, is_active: true
   }
   showModal.value = true
 }
@@ -72,6 +73,7 @@ const savePromoCode = async () => {
     title: form.value.title,
     description: form.value.description,
     valid_days: form.value.valid_days,
+    expires_on: form.value.expires_on || null,
     max_uses: form.value.max_uses,
     limit_per_user: form.value.limit_per_user,
     reuse_after_redeem: form.value.reuse_after_redeem,
@@ -173,8 +175,8 @@ const deletePromoCode = async (id, codeStr) => {
               <span class="meta-value">{{ item.limit_per_user }} 次</span>
             </div>
             <div class="meta-item">
-              <span class="meta-label">領取後效期</span>
-              <span class="meta-value">{{ item.valid_days }} 天</span>
+              <span class="meta-label">{{ item.expires_on ? '固定到期' : '領取後效期' }}</span>
+              <span class="meta-value">{{ item.expires_on ? item.expires_on.replaceAll('-', '/') : item.valid_days + ' 天' }}</span>
             </div>
             <div class="meta-item" style="grid-column: span 3;">
               <span class="meta-label">核銷後可再領</span>
@@ -232,7 +234,12 @@ const deletePromoCode = async (id, codeStr) => {
 
             <div class="form-group">
               <label>⏳ 領取後有效天數</label>
-              <input v-model="form.valid_days" type="number" class="admin-input" min="1">
+              <input v-model="form.valid_days" type="number" class="admin-input" min="1" :disabled="!!form.expires_on">
+            </div>
+
+            <div class="form-group">
+              <label>📅 固定到期日（選填，填了就不看天數）</label>
+              <input v-model="form.expires_on" type="date" class="admin-input">
             </div>
 
             <div class="form-group">

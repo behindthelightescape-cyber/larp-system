@@ -466,6 +466,9 @@ export const useUserStore = defineStore('user', () => {
       .from('promo_codes').select('*').eq('code', cleanCode).single()
     if (promoErr || !promo) throw new Error('找不到此兌換碼，請確認是否有打錯字')
     if (!promo.is_active) throw new Error('此兌換碼活動已結束或暫停')
+    // 固定到期日：當天 23:59（台灣時間）為止，過了就不能再領
+    const fixedExpiry = promo.expires_on ? new Date(`${promo.expires_on}T23:59:59+08:00`) : null
+    if (fixedExpiry && fixedExpiry <= new Date()) throw new Error('此兌換碼的票券已經過期，無法再領取')
 
     // 每人次數限制（在原子操作前先擋掉）
     let countQuery = supabase
@@ -485,8 +488,8 @@ export const useUserStore = defineStore('user', () => {
     const { error: rpcErr } = await supabase.rpc('use_promo_code', { p_code: cleanCode })
     if (rpcErr) throw rpcErr
 
-    const expiry = new Date()
-    expiry.setDate(expiry.getDate() + (promo.valid_days || 30))
+    const expiry = fixedExpiry || new Date()
+    if (!fixedExpiry) expiry.setDate(expiry.getDate() + (promo.valid_days || 30))
 
     const { error: insertErr } = await supabase.from('coupons').insert([{
       user_id: userData.value.id,

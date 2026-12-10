@@ -1,19 +1,21 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import liff from '@line/liff'
-import { ArrowRight, Check, Gift, UserRound } from 'lucide-vue-next'
+import { ArrowRight, Check, Gift, UserRound, X } from 'lucide-vue-next'
 import { useUserStore } from '../stores/user'
 import { supabaseUrl } from '../supabase'
 
 const user = useUserStore()
 const route = useRoute()
+const router = useRouter()
 const isolated = import.meta.env.VITE_ARG_HAT_ISOLATED_TEST === 'true'
 const ticket = ref(isolated ? sessionStorage.getItem('argHatTicket') : null)
 const option = computed(() => ['A', 'B', 'C'].includes(route.query.option) ? route.query.option : null)
 const result = ref(null)
 const busy = ref(false)
 const member = ref('')
+const dialog = ref(null)
 const endpoint = isolated ? import.meta.env.VITE_ARG_HAT_TEST_ENDPOINT : `${supabaseUrl}/functions/v1/arg-hat`
 
 const messages = {
@@ -133,16 +135,31 @@ async function start() {
 }
 
 const retry = () => isolated && !member.value ? start() : check()
-onMounted(start)
+
+function dismiss() {
+  if (isolated) {
+    if (liff.isInClient()) liff.closeWindow()
+    return
+  }
+  router.replace('/')
+}
+
+onMounted(() => {
+  dialog.value.showModal()
+  start()
+})
 </script>
 
 <template>
-  <main class="arg-hat" :aria-busy="busy">
-    <div class="reward-card">
-      <header class="reward-header">
+  <main class="arg-hat">
+    <dialog ref="dialog" class="reward-card" aria-labelledby="arg-hat-title" :aria-busy="busy" @cancel.prevent="dismiss">
+      <header class="reward-header" tabindex="-1" autofocus>
         <Gift :size="17" :stroke-width="1.7" aria-hidden="true" />
         <span>{{ isolated ? '聖誕 ARG 封閉聯測' : '聖誕 ARG · 通關獎勵' }}</span>
       </header>
+      <button v-if="!isolated" type="button" class="close-reward" aria-label="關閉領帽視窗" @click="dismiss">
+        <X :size="20" aria-hidden="true" />
+      </button>
 
       <div v-if="hatImage" class="hat-preview" aria-hidden="true">
         <div class="preview-doll">
@@ -152,7 +169,7 @@ onMounted(start)
       </div>
 
       <div class="reward-details">
-        <h1>{{ hatName || '領取聖誕帽飾' }}</h1>
+        <h1 id="arg-hat-title">{{ hatName || '領取聖誕帽飾' }}</h1>
         <p v-if="accountName" class="account">
           <UserRound :size="15" aria-hidden="true" />
           <span>目前帳號 <strong>{{ accountName }}</strong></span>
@@ -184,32 +201,61 @@ onMounted(start)
           <button class="reward-button" type="button" @click="retry">重新查詢</button>
         </template>
       </div>
-    </div>
+    </dialog>
   </main>
 </template>
 
 <style scoped>
 .arg-hat {
-  box-sizing: border-box;
   min-height: 100vh;
   min-height: 100dvh;
-  display: grid;
-  align-items: start;
-  justify-items: center;
-  padding: clamp(1.05rem, 4vw, 2rem) 1rem max(1.25rem, env(safe-area-inset-bottom));
-  color: #f8f1df;
   background: radial-gradient(ellipse at 50% 0%, #203e32, #0d1c17 72%);
 }
 
 .reward-card {
-  width: min(100%, 28rem);
+  position: fixed;
+  inset: 0;
+  width: min(calc(100% - 2rem), 28rem);
+  max-width: none;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
   box-sizing: border-box;
   padding: clamp(1rem, 4vw, 1.5rem);
   border: 1px solid #cbad713d;
   border-radius: 1.5rem;
+  color: #f8f1df;
   background: #162920;
   box-shadow: 0 22px 65px #070e0b66;
   text-align: center;
+  overscroll-behavior: contain;
+}
+
+.reward-card::backdrop {
+  background: #06110bd1;
+}
+
+.close-reward {
+  position: absolute;
+  top: .55rem;
+  right: .55rem;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border-radius: 50%;
+  color: #f5e6c4;
+  background: transparent;
+}
+
+.close-reward:hover {
+  border-color: transparent;
+  background: #efe2bf17;
+}
+
+.close-reward:focus-visible {
+  outline: 2px solid #efd29b;
 }
 
 .reward-header {
@@ -217,11 +263,15 @@ onMounted(start)
   align-items: center;
   justify-content: center;
   gap: .5rem;
+  min-height: 1.6rem;
+  padding-inline: 2.25rem;
   color: #e9c58b;
   font-size: .83rem;
   font-weight: 650;
   letter-spacing: .055em;
 }
+
+.reward-header:focus { outline: none; }
 
 .hat-preview {
   position: relative;

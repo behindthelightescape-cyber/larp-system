@@ -24,7 +24,7 @@ const router = createRouter({
     { path: '/admin', component: AdminView },
     // 造型室測試中：只有 src/config/paperdoll.js 列出的帳號能進入（檢查在 PaperDollView 內）
     { path: '/paperdoll', component: PaperDollView },
-    { path: '/arg-hat', component: () => import('../views/ArgHatView.vue') },
+    { path: '/arg-hat', component: () => import('../views/ArgHatView.vue'), meta: { hideNav: true } },
     // 點數取得機制尚未定案，暫時封鎖 (重新開放時改回 component: PointsView)
     { path: '/points', redirect: '/' },
 

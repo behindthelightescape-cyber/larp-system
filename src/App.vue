@@ -104,7 +104,7 @@ onMounted(() => {
       <p class="loading-text">連線至劇光燈主機中...</p>
     </div>
 
-    <div v-else class="page-content">
+    <div v-else class="page-content" :class="{ 'page-content--arg-hat': route.path === '/arg-hat' }">
       <router-view v-slot="{ Component }">
         <transition name="fade" mode="out-in">
           <component :is="Component" />
@@ -251,6 +251,10 @@ body {
 /* 確保 router-view 載入的元件可以佔滿這個 flex 容器的寬度 */
 .page-content > * {
   width: 100%;
+}
+
+.page-content--arg-hat {
+  padding-bottom: 0;
 }
 
 /* === 過場動畫 ===

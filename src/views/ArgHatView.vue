@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import liff from '@line/liff'
+import { ArrowRight, Check, Gift, UserRound } from 'lucide-vue-next'
 import { useUserStore } from '../stores/user'
 import { supabaseUrl } from '../supabase'
 
@@ -28,6 +29,20 @@ const messages = {
 }
 
 const message = computed(() => messages[result.value?.status])
+const wardrobeAssets = 'https://cqbiozfappfwfcahtxfm.supabase.co/storage/v1/object/public/wardrobe'
+const hatAssets = {
+  A: '1796908995318_01tnd.png',
+  B: '1796909031227_6z1bnd.png',
+  C: '1796908929344_w8bvjt.png',
+}
+const hatImage = computed(() => {
+  if (result.value?.img_url) return result.value.img_url
+  const filename = hatAssets[result.value?.option]
+  return filename ? `${wardrobeAssets}/${filename}` : null
+})
+const hatName = computed(() => result.value?.name?.replace(/^X[’']mas\s+/i, ''))
+const accountName = computed(() => user.lineProfile?.displayName || user.userData?.display_name)
+const claimed = computed(() => result.value?.status === 'claimed')
 
 async function request(action) {
   if (busy.value) return
@@ -122,47 +137,220 @@ onMounted(start)
 </script>
 
 <template>
-  <main class="arg-hat">
-    <h1>{{ isolated ? '聖誕 ARG 封閉聯測' : '聖誕 ARG 通關帽' }}</h1>
-    <p v-if="user.userData">目前帳號 {{ user.lineProfile?.displayName || user.userData.display_name }}</p>
-    <p v-if="busy" role="status">正在確認領獎狀態…</p>
-    <template v-else-if="result?.status === 'ready'">
-      <p>你選了「{{ result.name }}」。每個 LINE 會員只能領一頂，領取後無法更換。</p>
-      <button type="button" @click="request('claim')">確認領取</button>
-    </template>
-    <template v-else-if="result?.status === 'claimed'">
-      <p role="status">已領取「{{ result.name }}」。</p>
-      <template v-if="isolated">
-        <p>測試衣櫃已收到這頂帽子。</p>
-        <img v-if="result.img_url" :src="result.img_url" :alt="result.name" class="test-hat">
-      </template>
-      <RouterLink v-else to="/paperdoll">前往造型室</RouterLink>
-    </template>
-    <template v-else>
-      <p role="status">{{ message }}</p>
-      <p v-if="isolated && member && result?.status === 'test_access_denied'">
-        測試會員 ID <code>{{ member }}</code>。請私下提供給聯測管理員加入名單。
-      </p>
-      <button type="button" @click="retry">重新查詢</button>
-    </template>
+  <main class="arg-hat" :aria-busy="busy">
+    <div class="reward-card">
+      <header class="reward-header">
+        <Gift :size="17" :stroke-width="1.7" aria-hidden="true" />
+        <span>{{ isolated ? '聖誕 ARG 封閉聯測' : '聖誕 ARG · 通關獎勵' }}</span>
+      </header>
+
+      <div v-if="hatImage" class="hat-preview" aria-hidden="true">
+        <div class="preview-doll">
+          <img :src="`${wardrobeAssets}/base_1772998527727_l1chj.png`" alt="" width="400" height="600">
+          <img :src="hatImage" alt="" width="400" height="600">
+        </div>
+      </div>
+
+      <div class="reward-details">
+        <h1>{{ hatName || '領取聖誕帽飾' }}</h1>
+        <p v-if="accountName" class="account">
+          <UserRound :size="15" aria-hidden="true" />
+          <span>目前帳號 <strong>{{ accountName }}</strong></span>
+        </p>
+      </div>
+
+      <div class="reward-actions">
+        <p v-if="busy" role="status">正在確認領獎狀態…</p>
+        <template v-else-if="result?.status === 'ready'">
+          <p>每個 LINE 帳號限領一頂，領取後無法更換。</p>
+          <button class="reward-button" type="button" @click="request('claim')">
+            確認領取 <ArrowRight :size="19" aria-hidden="true" />
+          </button>
+        </template>
+        <template v-else-if="claimed">
+          <p class="claimed-message" role="status">
+            <Check :size="18" aria-hidden="true" />
+            {{ isolated ? '已放進測試衣櫃' : '已放進你的造型室' }}
+          </p>
+          <RouterLink v-if="!isolated" class="reward-button" to="/paperdoll">
+            前往造型室 <ArrowRight :size="19" aria-hidden="true" />
+          </RouterLink>
+        </template>
+        <template v-else-if="message">
+          <p role="status">{{ message }}</p>
+          <p v-if="isolated && member && result?.status === 'test_access_denied'">
+            測試會員 ID <code>{{ member }}</code>。請私下提供給聯測管理員加入名單。
+          </p>
+          <button class="reward-button" type="button" @click="retry">重新查詢</button>
+        </template>
+      </div>
+    </div>
   </main>
 </template>
 
 <style scoped>
 .arg-hat {
-  max-width: 32rem;
-  margin: 2rem auto;
-  padding: 1.5rem;
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  align-items: start;
+  justify-items: center;
+  padding: clamp(1.05rem, 4vw, 2rem) 1rem max(1.25rem, env(safe-area-inset-bottom));
+  color: #f8f1df;
+  background: radial-gradient(ellipse at 50% 0%, #203e32, #0d1c17 72%);
 }
-.test-hat { width: min(100%, 200px); }
-.arg-hat button,
-.arg-hat a {
-  display: inline-block;
-  padding: .7rem 1rem;
-  border: 1px solid #dbb875;
-  border-radius: .5rem;
-  background: #2b2218;
-  color: #fff4dc;
-  font: inherit;
+
+.reward-card {
+  width: min(100%, 28rem);
+  box-sizing: border-box;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid #cbad713d;
+  border-radius: 1.5rem;
+  background: #162920;
+  box-shadow: 0 22px 65px #070e0b66;
+  text-align: center;
+}
+
+.reward-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  color: #e9c58b;
+  font-size: .83rem;
+  font-weight: 650;
+  letter-spacing: .055em;
+}
+
+.hat-preview {
+  position: relative;
+  isolation: isolate;
+  height: clamp(11rem, 48vw, 15rem);
+  margin-top: .95rem;
+  overflow: hidden;
+  border: 1px solid #dbc59029;
+  border-radius: 1rem;
+  background:
+    radial-gradient(circle at 16% 26%, #eed8a5ab 0 1px, transparent 2px),
+    radial-gradient(circle at 80% 28%, #eed8a5ab 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 72% 67%, #eed8a588 0 1px, transparent 2px),
+    radial-gradient(circle at 22% 73%, #eed8a57a 0 1px, transparent 2px),
+    radial-gradient(ellipse at 51% 38%, #656649, #2d4c3b 55%, #1c352a);
+}
+
+.hat-preview::before {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: min(65%, 12rem);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 1px solid #f7deaa57;
+  border-radius: 50%;
+  box-shadow: 0 0 0 .5rem #f7deaa0b;
+  content: '';
+}
+
+.preview-doll {
+  position: absolute;
+  top: calc(50% + 1.8rem);
+  left: 50%;
+  width: min(76%, 16rem);
+  aspect-ratio: 2 / 3;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 .35rem .65rem #0b160e78);
+}
+
+.preview-doll img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.reward-details {
+  margin: 1rem 0 0;
+}
+
+.reward-details h1 {
+  margin: 0;
+  font-family: 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif;
+  font-size: clamp(1.75rem, 7.5vw, 2.5rem);
+  line-height: 1.22;
+  letter-spacing: .03em;
+  overflow-wrap: anywhere;
+}
+
+.account {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: .65rem 0 0;
+  padding: .34rem .7rem;
+  border: 1px solid #b0c6aa26;
+  border-radius: 999px;
+  color: #d1d9c8;
+  font-size: .82rem;
+  overflow-wrap: anywhere;
+}
+
+.account svg { flex-shrink: 0; }
+.account strong { margin-left: .2rem; color: #fff7e5; }
+
+.reward-actions {
+  display: grid;
+  gap: .8rem;
+  margin-top: 1rem;
+  border-top: 1px solid #b0c6aa26;
+  padding-top: .85rem;
+}
+
+.reward-actions p {
+  margin: 0;
+  color: #d5dece;
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+
+.claimed-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+}
+
+.claimed-message svg { color: #afe0b9; }
+
+.reward-button {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  width: 100%;
+  min-height: 3.15rem;
+  padding: .6rem 1rem;
+  border: 1px solid #f2d6a1;
+  border-radius: .8rem;
+  color: #242419;
+  background: #efd29b;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.reward-button:hover {
+  border-color: #fff1ce;
+  color: #242419;
+  background: #f7dfad;
+}
+
+.reward-button:focus-visible {
+  outline: 2px solid #fff2d2;
+  outline-offset: 3px;
 }
 </style>

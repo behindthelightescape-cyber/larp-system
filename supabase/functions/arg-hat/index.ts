@@ -73,7 +73,8 @@ Deno.serve(async (req) => {
       if (!member) return response({ status: 'login_required' }, 401)
     }
 
-    const rewardRpc = isolated ? 'arg_hat_isolated_test_reward' : 'arg_hat_reward'
+    const rewardRpc = mode === 'live' ? 'arg_hat_reward_with_gift'
+      : isolated ? 'arg_hat_isolated_test_reward' : 'arg_hat_reward'
     const args = { p_event_id: eventId, p_member_id: memberId }
     const { data: state, error: stateError } = await db.rpc(rewardRpc, args)
     if (stateError) throw stateError

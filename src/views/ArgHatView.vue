@@ -70,6 +70,9 @@ async function request(action) {
     if (!['ready', 'claimed'].includes(result.value?.status) && !message.value) {
       result.value = { status: 'retry' }
     }
+    if (!isolated && result.value?.status === 'claimed' && result.value.gift) {
+      void user.refreshCoupons()
+    }
     if (isolated && ['claimed', 'invalid_ticket', 'completion_used'].includes(result.value.status)) {
       sessionStorage.removeItem('argHatTicket')
       ticket.value = null
@@ -187,9 +190,21 @@ onMounted(() => {
         <template v-else-if="claimed">
           <p class="claimed-message" role="status">
             <Check :size="18" aria-hidden="true" />
-            {{ isolated ? '已放進測試衣櫃' : '已放進你的造型室' }}
+            {{ result.gift ? '領取成功' : isolated ? '已放進測試衣櫃' : '已放進你的造型室' }}
           </p>
-          <RouterLink v-if="!isolated" class="reward-button" to="/paperdoll">
+          <template v-if="result.gift">
+            <div class="reward-gift">
+              <div>
+                <strong>{{ result.gift.title }}</strong>
+                <span>自發券日起 30 天內使用</span>
+              </div>
+            </div>
+            <RouterLink class="reward-button" to="/coupons">
+              查看票券夾 <ArrowRight :size="19" aria-hidden="true" />
+            </RouterLink>
+            <RouterLink class="wardrobe-link" to="/paperdoll">前往造型室</RouterLink>
+          </template>
+          <RouterLink v-else-if="!isolated" class="reward-button" to="/paperdoll">
             前往造型室 <ArrowRight :size="19" aria-hidden="true" />
           </RouterLink>
         </template>
@@ -373,6 +388,32 @@ onMounted(() => {
 }
 
 .claimed-message svg { color: #afe0b9; }
+
+.reward-gift {
+  padding: .65rem .8rem;
+  border: 1px solid #cbad7166;
+  border-radius: .7rem;
+  background: #21372b;
+  color: #f8f1df;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.reward-gift span {
+  display: block;
+  margin-top: .15rem;
+  color: #d5dece;
+  font-size: .82rem;
+}
+
+.wardrobe-link {
+  justify-self: center;
+  padding: .35rem .6rem;
+  color: #efd29b;
+  font-size: .88rem;
+}
+
+.wardrobe-link:hover { color: #fff1ce; }
 
 .reward-button {
   box-sizing: border-box;

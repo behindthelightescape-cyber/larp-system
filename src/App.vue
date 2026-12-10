@@ -42,6 +42,10 @@ const readParam = (name) => {
 }
 const GOTO_ROUTES = { orders: '/orders', coupons: '/coupons' }
 const rememberLanding = () => {
+  const argTicket = readParam('arg_ticket')
+  if (argTicket) sessionStorage.setItem('argHatTicket', argTicket)
+  else if (readParam('arg_hat') === '1') sessionStorage.removeItem('argHatTicket')
+  if (argTicket || readParam('arg_hat') === '1') sessionStorage.setItem('pendingArgHat', '1')
   const order = readParam('order')
   if (order) sessionStorage.setItem('pendingOrder', order)
   const goto = readParam('goto')
@@ -53,9 +57,20 @@ watch(() => userStore.isLoading, (loading) => {
   rememberLanding()
   const order = sessionStorage.getItem('pendingOrder')
   const goto = sessionStorage.getItem('pendingGoto')
+  const argHat = sessionStorage.getItem('pendingArgHat')
+  sessionStorage.removeItem('pendingArgHat')
   sessionStorage.removeItem('pendingOrder')
   sessionStorage.removeItem('pendingGoto')
-  if (order) router.replace({ path: '/checkout', query: { order } })
+  if (argHat) {
+    const url = new URL(window.location.href)
+    url.searchParams.delete('arg_ticket')
+    url.searchParams.delete('arg_hat')
+    if (new URLSearchParams(url.searchParams.get('liff.state')?.split('?').pop()).has('arg_ticket')) {
+      url.searchParams.delete('liff.state')
+    }
+    window.history.replaceState(window.history.state, '', url)
+    router.replace('/arg-hat')
+  } else if (order) router.replace({ path: '/checkout', query: { order } })
   else if (goto) router.replace(GOTO_ROUTES[goto])
 }, { once: true })
 

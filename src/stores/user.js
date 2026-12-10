@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import liff from '@line/liff'
-import { supabase } from '../supabase'
+import { supabase, supabaseUrl } from '../supabase'
 
 export const useUserStore = defineStore('user', () => {
   // === 1. 狀態 (State) ===
@@ -88,7 +88,7 @@ export const useUserStore = defineStore('user', () => {
   const initLiff = async () => {
     isLoading.value = true
     try {
-      await liff.init({ liffId: '2009161687-icfQU9r6' }) 
+      await liff.init({ liffId: import.meta.env.VITE_LIFF_ID || '2009161687-icfQU9r6' })
       
       if (!liff.isLoggedIn()) {
         liff.login() 
@@ -381,7 +381,7 @@ export const useUserStore = defineStore('user', () => {
   }
 
   // 🌟 E. 更新個人資料 (🚀 串接動態派發引擎！)
-  const EDGE_BASE = 'https://cqbiozfappfwfcahtxfm.supabase.co/functions/v1'
+  const EDGE_BASE = `${supabaseUrl}/functions/v1`
 
   const loadPrivateProfile = async () => {
     try {

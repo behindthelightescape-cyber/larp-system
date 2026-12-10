@@ -155,7 +155,7 @@ onMounted(() => {
     <dialog ref="dialog" class="reward-card" aria-labelledby="arg-hat-title" :aria-busy="busy" @cancel.prevent="dismiss">
       <header class="reward-header" tabindex="-1" autofocus>
         <Gift :size="17" :stroke-width="1.7" aria-hidden="true" />
-        <span>{{ isolated ? '聖誕 ARG 封閉聯測' : '聖誕 ARG · 通關獎勵' }}</span>
+        <span>{{ isolated ? '聖誕 ARG 封閉聯測' : '聖誕任務' }}</span>
       </header>
       <button v-if="!isolated" type="button" class="close-reward" aria-label="關閉領帽視窗" @click="dismiss">
         <X :size="20" aria-hidden="true" />

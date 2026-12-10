@@ -78,6 +78,23 @@ Deno.serve(async (req) => {
     const { data: state, error: stateError } = await db.rpc(rewardRpc, args)
     if (stateError) throw stateError
     if (body.action === 'status' || state.status === 'claimed') return response(state)
+
+    if (mode === 'live') {
+      if (!['A', 'B', 'C'].includes(body.option)) return response({ status: 'invalid_option' }, 400)
+      if (body.action === 'claim' && body.confirmed_option !== body.option) {
+        return response({ status: 'option_changed' }, 409)
+      }
+      // 沿用既有交易介面。正式流程以經驗證的會員 ID 作為唯一的內部發放識別。
+      const { data, error } = await db.rpc(rewardRpc, {
+        ...args,
+        p_completion_id: `member:${memberId}`,
+        p_option_code: body.option,
+        p_claim: body.action === 'claim',
+      })
+      if (error) throw error
+      return response(data)
+    }
+
     if (typeof body.ticket !== 'string' || !/^[A-Za-z0-9_-]{32,256}$/.test(body.ticket)) {
       return response({ status: 'invalid_ticket' }, 400)
     }

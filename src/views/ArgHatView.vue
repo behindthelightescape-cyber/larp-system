@@ -1,19 +1,23 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import liff from '@line/liff'
 import { useUserStore } from '../stores/user'
 import { supabaseUrl } from '../supabase'
 
 const user = useUserStore()
+const route = useRoute()
 const isolated = import.meta.env.VITE_ARG_HAT_ISOLATED_TEST === 'true'
-const ticket = ref(sessionStorage.getItem('argHatTicket'))
+const ticket = ref(isolated ? sessionStorage.getItem('argHatTicket') : null)
+const option = computed(() => ['A', 'B', 'C'].includes(route.query.option) ? route.query.option : null)
 const result = ref(null)
 const busy = ref(false)
 const member = ref('')
 const endpoint = isolated ? import.meta.env.VITE_ARG_HAT_TEST_ENDPOINT : `${supabaseUrl}/functions/v1/arg-hat`
 
 const messages = {
-  unclaimed: '這個帳號尚未領取。通關後請從 WordPress 結局頁開啟領取連結。',
+  unclaimed: '這個帳號尚未領取。請從活動頁開啟想領取的帽子連結。',
+  invalid_option: '找不到這個帽子選項，請重新開啟領取連結。',
   invalid_ticket: '領獎連結已失效，請回 WordPress 結局頁重新開啟。',
   completion_used: '這次通關已由另一個帳號兌換。你可以回活動頁重新通關。',
   option_changed: '選項有變動，請重新確認。',
@@ -38,14 +42,18 @@ async function request(action) {
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ action, ticket: ticket.value, confirmed_option: confirmedOption }),
+      body: JSON.stringify({
+        action,
+        ...(isolated ? { ticket: ticket.value } : { option: option.value }),
+        confirmed_option: confirmedOption,
+      }),
       signal: AbortSignal.timeout(18000),
     })
     result.value = await res.json()
     if (!['ready', 'claimed'].includes(result.value?.status) && !message.value) {
       result.value = { status: 'retry' }
     }
-    if (['claimed', 'invalid_ticket', 'completion_used'].includes(result.value.status)) {
+    if (isolated && ['claimed', 'invalid_ticket', 'completion_used'].includes(result.value.status)) {
       sessionStorage.removeItem('argHatTicket')
       ticket.value = null
     }
@@ -56,7 +64,7 @@ async function request(action) {
   }
 }
 
-const check = () => request(ticket.value ? 'preview' : 'status')
+const check = () => request((isolated ? ticket.value : option.value) ? 'preview' : 'status')
 
 async function start() {
   if (!isolated) return check()
